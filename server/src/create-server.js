@@ -36,6 +36,10 @@ function createServer(config = {}) {
   const webRoot = config.webRoot || path.resolve(__dirname, '../../apps/web-client/dist');
   const downloadRoot = config.downloadRoot || path.resolve(__dirname, '../../deploy/site');
   if (config.serveWeb !== false) {
+      app.get('/react-viewer', (req, res) => {
+      const query = req.url.slice('/react-viewer'.length);
+      res.redirect(308, `/react-viewer/${query}`);
+    });
     app.use('/react-viewer', express.static(webRoot, { index: 'index.html', fallthrough: true }));
     app.get('/react-viewer/*', (req, res, next) => res.sendFile(path.join(webRoot, 'index.html'), (error) => error ? next() : undefined));
     app.use(express.static(downloadRoot, { index: 'index.html', fallthrough: true }));

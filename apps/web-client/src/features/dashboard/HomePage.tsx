@@ -296,7 +296,7 @@ function HomePage() {
 
     try {
       const url = new URL(publicViewerUrl()!)
-      url.pathname = '/react-viewer'
+      url.pathname = '/react-viewer/'
       url.searchParams.set('code', pairingCode)
       url.hash = new URLSearchParams({ credential: pairingCredential }).toString()
       return url.toString()
