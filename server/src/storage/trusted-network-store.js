@@ -1,0 +1,1 @@
+'use strict';class TrustedNetworkStore{constructor(){this.networks=new Set();}add(value){if(typeof value!=='string'||!value)throw new Error('invalid network');this.networks.add(value);}remove(value){this.networks.delete(value);}has(value){return this.networks.has(value);}list(){return [...this.networks];}}module.exports={TrustedNetworkStore};

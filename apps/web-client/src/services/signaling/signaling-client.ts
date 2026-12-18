@@ -1,0 +1,1 @@
+export class SignalingClient{socket:WebSocket;constructor(url:string){this.socket=new WebSocket(url)}send(type:string,payload:unknown){if(this.socket.readyState!==WebSocket.OPEN)throw new Error('signaling connection is not open');this.socket.send(JSON.stringify({version:1,type,sessionId:'active',payload}))}close(){this.socket.close()}}

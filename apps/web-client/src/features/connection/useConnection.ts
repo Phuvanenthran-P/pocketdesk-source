@@ -1,0 +1,1 @@
+import {useEffect,useState} from 'react';export function useConnection(url:string){const [connected,setConnected]=useState(false);const [error,setError]=useState<string>();useEffect(()=>{const s=new WebSocket(url);s.onopen=()=>setConnected(true);s.onerror=()=>setError('Connection failed');s.onclose=()=>setConnected(false);return()=>s.close()},[url]);return {connected,error};}

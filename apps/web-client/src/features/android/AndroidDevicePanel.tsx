@@ -1,0 +1,1 @@
+import {useAndroidDevice} from './useAndroidDevice';export function AndroidDevicePanel(){const {status,refresh}=useAndroidDevice();return <section><h2>Android device</h2><button onClick={refresh}>Check ADB</button><p>{status}</p></section>}

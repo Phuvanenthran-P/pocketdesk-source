@@ -1,0 +1,44 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { validateInput } = require('../../shared/protocol/input-schema');
+const { RemoteInputBridge } = require('../../apps/desktop/electron/remote-input-bridge.cjs');
+
+test('validates bounded remote text input including Unicode', () => {
+  assert.equal(validateInput({ action: 'text.type', text: 'Hello, 世界!' }).ok, true);
+  assert.equal(validateInput({ action: 'text.type', text: '' }).ok, false);
+  assert.equal(validateInput({ action: 'text.type', text: 'x'.repeat(1001) }).ok, false);
+});
+
+test('normalizes viewer text messages for the authorized Windows bridge', () => {
+  const bridge = new RemoteInputBridge('unused-test-command');
+  assert.deepEqual(bridge.normalizeInput({ version: 1, type: 'text-input', text: 'Hello, 🙂' }), { action: 'text.type', text: 'Hello, 🙂' });
+  assert.throws(() => bridge.normalizeInput({ version: 1, type: 'text-input', text: 'x'.repeat(1001) }), /Invalid remote input payload/);
+});
+
+test('normalizes allowed key-down and key-up events for the Windows bridge', () => {
+  const bridge = new RemoteInputBridge('unused-test-command');
+  assert.deepEqual(bridge.normalizeInput({ version: 1, type: 'key-down', key: 'Backspace' }), { action: 'key.down', key: 'Backspace' });
+  assert.deepEqual(bridge.normalizeInput({ version: 1, type: 'key-up', key: 'a' }), { action: 'key.up', key: 'a' });
+  assert.throws(() => bridge.normalizeInput({ version: 1, type: 'key-down', key: 'UnrecognizedKey' }), /Invalid remote input payload/);
+});
+
+test('creates and validates mobile text messages within protocol limits', async () => {
+  const { createViewerText, parseViewerInputMessage } = await import('../../apps/web-client/src/services/remote-input/protocol.mjs');
+  assert.deepEqual(parseViewerInputMessage(createViewerText('Hello, 世界!')), { version: 1, type: 'text-input', text: 'Hello, 世界!' });
+  assert.equal(createViewerText(''), null);
+  assert.equal(createViewerText('x'.repeat(1001)), null);
+});
+
+test('signals editable laptop targets to the mobile keyboard without activating for ordinary taps', async () => {
+  const { createHostControlState, parseHostControlState } = await import('../../apps/web-client/src/services/remote-input/protocol.mjs');
+  assert.deepEqual(parseHostControlState(createHostControlState(true, true)), {
+    version: 1, type: 'control-state', enabled: true, textFieldFocused: true,
+  });
+  assert.deepEqual(parseHostControlState(createHostControlState(true, false)), {
+    version: 1, type: 'control-state', enabled: true, textFieldFocused: false,
+  });
+  assert.deepEqual(parseHostControlState(JSON.stringify({ version: 1, type: 'control-state', enabled: true })), {
+    version: 1, type: 'control-state', enabled: true, textFieldFocused: false,
+  });
+});

@@ -1,0 +1,63 @@
+name: Windows installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            apps/web-client/package-lock.json
+            apps/desktop/package-lock.json
+            package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: npm ci
+      - run: npm ci --prefix apps/web-client
+      - run: npm ci --prefix apps/desktop
+      - name: Run automated tests
+        run: npm test
+      - name: Lint web client
+        run: npm --prefix apps/web-client run lint
+      - name: Validate public URLs
+        shell: pwsh
+        env:
+          SIGNALING_URL: ${{ vars.SIGNALING_URL }}
+          VIEWER_URL: ${{ vars.VIEWER_URL }}
+        run: |
+          if (-not $env:SIGNALING_URL -or -not $env:VIEWER_URL) { throw 'Set repository variables SIGNALING_URL and VIEWER_URL before building releases.' }
+          if (-not $env:SIGNALING_URL.StartsWith('https://') -or -not $env:VIEWER_URL.StartsWith('https://')) { throw 'Public signaling and viewer URLs must use HTTPS.' }
+      - name: Build installer
+        shell: pwsh
+        env:
+          SIGNALING_URL: ${{ vars.SIGNALING_URL }}
+          VIEWER_URL: ${{ vars.VIEWER_URL }}
+        run: npm --prefix apps/desktop run build:installer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketDesk-Setup
+          path: release/PocketDesk-Setup.exe
+          if-no-files-found: error
+      - name: Publish GitHub release installer
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
+          DOWNLOADS_REPOSITORY: ${{ vars.DOWNLOADS_REPOSITORY }}
+        shell: pwsh
+        run: |
+          if (-not $env:GH_TOKEN) { throw 'Set the DOWNLOADS_TOKEN Actions secret with write access to the public downloads-only repository.' }
+          if ($env:DOWNLOADS_REPOSITORY -notmatch '^[^/]+/[^/]+$') { throw 'Set DOWNLOADS_REPOSITORY to owner/repository in Actions Variables.' }
+          gh release create "${{ github.ref_name }}" "release/PocketDesk-Setup.exe" --repo $env:DOWNLOADS_REPOSITORY --generate-notes

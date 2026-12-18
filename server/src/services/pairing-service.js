@@ -1,0 +1,4 @@
+'use strict';
+const { code, token } = require('../security/credentials');
+class PairingService { constructor(ttlMs=300000) { this.ttlMs=ttlMs; this.pending=new Map(); } create() { const now=Date.now(); for(const [key,record] of this.pending) if(record.expiresAt<=now)this.pending.delete(key); const pairingCode=code(), record={pairingCode,token:token(),expiresAt:now+this.ttlMs}; this.pending.set(pairingCode,record); return {...record}; } rotate(pairingCode) { const record={pairingCode:String(pairingCode),token:token(),expiresAt:Date.now()+this.ttlMs}; this.pending.set(record.pairingCode,record); return {...record}; } consume(pairingCode) { const r=this.pending.get(String(pairingCode)); if(!r || r.expiresAt<=Date.now()){this.pending.delete(String(pairingCode)); return null;} this.pending.delete(String(pairingCode)); return r; } }
+module.exports = { PairingService };

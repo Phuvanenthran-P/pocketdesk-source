@@ -1,0 +1,3 @@
+'use strict';
+class CaptureManager{constructor(desktopCapturer){this.desktopCapturer=desktopCapturer;this.running=false;this.source=null;}async listSources(){if(!this.desktopCapturer)throw new Error('Electron desktop capture is unavailable');return this.desktopCapturer.getSources({types:['screen','window'],thumbnailSize:{width:320,height:180},fetchWindowIcons:false});}async selectSource(id){const sources=await this.listSources();const source=sources.find(item=>item.id===id);if(!source)throw new Error('capture source not found');this.source={id:source.id,name:source.name};this.running=true;return this.source;}stop(){this.running=false;this.source=null;}get status(){return {running:this.running,source:this.source};}}
+module.exports={CaptureManager};

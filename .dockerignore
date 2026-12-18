@@ -1,0 +1,15 @@
+.git
+.codex
+.agents
+.aws
+node_modules
+**/node_modules
+apps/web-client/dist
+apps/desktop/packaged-resources
+release
+native/windows-input/bin
+native/windows-input/obj
+tests
+docs
+*.log
+**/.env

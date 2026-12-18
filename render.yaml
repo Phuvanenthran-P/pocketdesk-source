@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: pocketdesk
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: 8787
+      - key: HOST
+        value: 0.0.0.0
+      - key: DOWNLOADS_REPOSITORY
+        sync: false
+      - key: VITE_SIGNALING_URL
+        value: https://pocketdesk.onrender.com
+      - key: ALLOWED_ORIGINS
+        value: https://pocketdesk.onrender.com
+      - key: CSP_CONNECT_ORIGINS
+        value: https://pocketdesk.onrender.com,wss://pocketdesk.onrender.com

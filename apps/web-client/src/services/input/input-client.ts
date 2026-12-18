@@ -1,0 +1,1 @@
+export class InputClient{constructor(private socket:WebSocket){} send(action:string,payload:Record<string,unknown>={}){if(this.socket.readyState!==WebSocket.OPEN)throw new Error('input connection is not open');this.socket.send(JSON.stringify({version:1,type:'input',sessionId:'active',sequence:Date.now(),timestamp:Date.now(),payload:{action,...payload}}));}}

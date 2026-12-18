@@ -1,0 +1,27 @@
+{
+  "name": "pocketdesk",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/unit/*.test.js tests/integration/*.test.js",
+    "test:focused": "node --test tests/unit/*.test.js tests/integration/*.test.js",
+    "build:web": "npm --prefix apps/web-client run build",
+    "build:native": "powershell -ExecutionPolicy Bypass -File native/windows-input/build.ps1",
+    "verify": "npm run build:web && npm test",
+    "verify:release": "powershell -ExecutionPolicy Bypass -File scripts/verify-release.ps1"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^6.4.6",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,3 @@
+'use strict';const test=require('node:test');const assert=require('node:assert/strict');const {validateRoutedMessage}=require('../../server/src/websocket/message-router');
+test('accepts valid WebRTC signaling messages',()=>{assert.equal(validateRoutedMessage({type:'webrtc.offer',payload:{type:'offer',sdp:'v=0'}}),true);assert.equal(validateRoutedMessage({type:'webrtc.answer',payload:{type:'answer',sdp:'v=0'}}),true);assert.equal(validateRoutedMessage({type:'webrtc.ice',payload:{candidate:'candidate:1'}}),true)});
+test('rejects malformed WebRTC signaling payloads',()=>{assert.equal(validateRoutedMessage({type:'webrtc.offer',payload:null}),false);assert.equal(validateRoutedMessage({type:'webrtc.ice',payload:{}}),false)});

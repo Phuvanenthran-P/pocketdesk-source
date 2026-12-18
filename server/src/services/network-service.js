@@ -1,0 +1,1 @@
+'use strict';const os=require('node:os');function getIPv4Addresses(){return Object.values(os.networkInterfaces()).flatMap(list=>(list||[]).filter(n=>!n.internal&&n.family==='IPv4').map(n=>n.address));}module.exports={getIPv4Addresses};

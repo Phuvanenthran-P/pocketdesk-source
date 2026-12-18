@@ -1,0 +1,33 @@
+services:
+  signaling:
+    build:
+      context: ..
+      dockerfile: deploy/server/Dockerfile
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8787
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Set exact HTTPS viewer origins}
+      ICE_SERVERS_JSON: ${ICE_SERVERS_JSON:-[{"urls":"stun:stun.l.google.com:19302"}]}
+      ICE_TRANSPORT_POLICY: ${ICE_TRANSPORT_POLICY:-all}
+    ports:
+      - "127.0.0.1:8787:8787"
+
+  coturn:
+    image: coturn/coturn:4.6.3
+    restart: unless-stopped
+    profiles: ["turn"]
+    command:
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --fingerprint
+      - --lt-cred-mech
+      - --realm=${TURN_REALM:-pocketdesk.local}
+      - --user=${TURN_USERNAME:?Set TURN_USERNAME}:${TURN_PASSWORD:?Set TURN_PASSWORD}
+      - --min-port=49160
+      - --max-port=49200
+    ports:
+      - "3478:3478/udp"
+      - "49160-49200:49160-49200/udp"
+

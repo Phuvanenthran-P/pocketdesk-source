@@ -1,0 +1,8 @@
+node_modules/
+apps/web-client/dist/
+apps/desktop/packaged-resources/
+release/
+native/windows-input/bin/
+native/windows-input/obj/
+*.log
+.env
