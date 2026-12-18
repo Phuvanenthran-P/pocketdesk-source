@@ -14,8 +14,8 @@ services:
       - key: DOWNLOADS_REPOSITORY
         sync: false
       - key: VITE_SIGNALING_URL
-        value: https://pocketdesk.onrender.com
+        value: https://pocketdesk-3azc.onrender.com
       - key: ALLOWED_ORIGINS
-        value: https://pocketdesk.onrender.com
+        value: https://pocketdesk-3azc.onrender.com
       - key: CSP_CONNECT_ORIGINS
-        value: https://pocketdesk.onrender.com,wss://pocketdesk.onrender.com
+        value: https://pocketdesk-3azc.onrender.com,wss://pocketdesk-3azc.onrender.com

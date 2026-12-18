@@ -10,12 +10,17 @@ export function backendUrl(path: string): string {
 }
 
 export function backendWebSocketUrl(path: string): string {
-  if (configuredSignalingUrl) {
-    const endpoint = new URL(path, configuredSignalingUrl)
-    endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
-    return endpoint.toString()
+  // The installed Electron host uses a file:// origin and must connect to the
+  // configured Render signaling server. A hosted browser viewer should use its
+  // own origin so a stale build-time URL cannot send it to another service.
+  if (window.location.protocol === 'file:') {
+    if (configuredSignalingUrl) {
+      const endpoint = new URL(path, configuredSignalingUrl)
+      endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
+      return endpoint.toString()
+    }
+    return `ws://127.0.0.1:8787${path}`
   }
-  if (window.location.protocol === 'file:') return `ws://127.0.0.1:8787${path}`
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   return `${protocol}//${window.location.host}${path}`
 }
