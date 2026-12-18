@@ -228,24 +228,45 @@ function HomePage() {
   const enableRemoteControl = async () => {
     const channel = controlChannelRef.current
     const session = remoteInputSessionRef.current
-    if (
-      !nativeHostAvailable ||
-      !session.authorized ||
-      !session.connected ||
-      !session.capturing ||
-      !session.streaming ||
-      channel?.readyState !== 'open'
-    ) return
-
-    const enabled = await window.laptopScreenMirrorHost?.setRemoteControlEnabled(true)
-    if (!enabled) {
-      setPairingMessage('Remote control could not be enabled. Rebuild the Windows input bridge and try again.')
+    if (!nativeHostAvailable) {
+      setPairingMessage('Remote control is available only in the installed PocketDesk Windows app.')
       return
     }
 
-    remoteControlEnabledRef.current = true
-    setRemoteControlEnabledState(true)
-    channel.send(createHostControlState(true)!)
+    if (!session.authorized || !viewerAuthorized) {
+      setPairingMessage('Approve the phone connection on this computer before enabling remote control.')
+      return
+    }
+    if (!session.connected || !viewerConnected) {
+      setPairingMessage('Connect the approved phone before enabling remote control.')
+      return
+    }
+    if (!session.capturing || !session.streaming || streamStatus !== 'streaming') {
+      setPairingMessage('Start screen sharing and wait until the phone displays the live screen.')
+      return
+    }
+    if (channel?.readyState !== 'open') {
+      setPairingMessage('The phone control channel is not ready yet. Reconnect the viewer and try again.')
+      return
+    }
+
+    try {
+      const enabled = await window.laptopScreenMirrorHost?.setRemoteControlEnabled(true)
+      if (!enabled) {
+        setPairingMessage('Windows did not enable remote input. Restart PocketDesk and try again.')
+        return
+      }
+
+      remoteControlEnabledRef.current = true
+      setRemoteControlEnabledState(true)
+      channel.send(createHostControlState(true)!)
+      setPairingMessage('Remote control is enabled for the approved phone.')
+    } catch (error) {
+      console.error('[HOST] Unable to enable native remote input:', error)
+      setPairingMessage(error instanceof Error
+        ? `Windows could not enable remote input: ${error.message}`
+        : 'Windows could not enable remote input. Restart PocketDesk and try again.')
+    }
   }
 
   const toggleRemoteControl = () => {
@@ -296,6 +317,8 @@ function HomePage() {
 
     try {
       const url = new URL(publicViewerUrl()!)
+      // Vite is built with relative asset paths, so keep the trailing slash.
+      // Without it, /react-viewer resolves ./assets from the site root.
       url.pathname = '/react-viewer/'
       url.searchParams.set('code', pairingCode)
       url.hash = new URLSearchParams({ credential: pairingCredential }).toString()
@@ -1866,7 +1889,19 @@ function HomePage() {
             </button>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            {remoteControlEnabled ? 'Control is enabled for this approved session.' : 'Control stays off until you enable it here.'}
+            {remoteControlEnabled
+              ? 'Control is enabled for this approved session.'
+              : !nativeHostAvailable
+                ? 'Remote control is available in the installed Windows app.'
+                : !viewerAuthorized
+                  ? 'Approve the phone connection first.'
+                  : !viewerConnected
+                    ? 'Wait for the approved phone to connect.'
+                    : streamStatus !== 'streaming'
+                      ? 'Start screen sharing and wait for the live video.'
+                      : !controlChannelReady
+                        ? 'Waiting for the phone control channel to become ready.'
+                        : 'Control stays off until you enable it here.'}
           </p>
         </div>
       </section>
