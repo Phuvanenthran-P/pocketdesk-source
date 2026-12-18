@@ -80,7 +80,8 @@ function DesktopApp() {
 }
 
 function App() {
-  if (window.location.pathname === '/react-viewer' || window.location.pathname === '/viewer') {
+  const pathname = window.location.pathname.replace(/\/+$/, '') || '/'
+  if (pathname === '/react-viewer' || pathname === '/viewer') {
     return <ViewerPage />
   }
 
