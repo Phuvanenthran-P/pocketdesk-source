@@ -245,10 +245,7 @@ function HomePage() {
       setPairingMessage('Start screen sharing and wait until the phone displays the live screen.')
       return
     }
-    if (channel?.readyState !== 'open') {
-      setPairingMessage('The phone control channel is not ready yet. Reconnect the viewer and try again.')
-      return
-    }
+    // Queue the control state until the WebRTC data channel opens.
 
     try {
       const result = await window.laptopScreenMirrorHost?.setRemoteControlEnabled(true)
@@ -259,8 +256,10 @@ function HomePage() {
 
       remoteControlEnabledRef.current = true
       setRemoteControlEnabledState(true)
-      channel.send(createHostControlState(true)!)
-      setPairingMessage('Remote control is enabled for the approved phone.')
+      if (channel?.readyState === 'open') channel.send(createHostControlState(true)!)
+      setPairingMessage(channel?.readyState === 'open'
+        ? 'Remote control is enabled for the approved phone.'
+        : 'Remote control is enabled on the laptop; waiting for the phone control channel.')
     } catch (error) {
       console.error('[HOST] Unable to enable native remote input:', error)
       setPairingMessage(error instanceof Error
@@ -476,7 +475,11 @@ function HomePage() {
       }
       controlChannelRef.current?.close()
       controlChannelRef.current = channel
-      channel.onopen = () => setControlChannelReady(true)
+      channel.onopen = () => {
+        setControlChannelReady(true)
+        const state = createHostControlState(remoteControlEnabledRef.current)
+        if (state && channel.readyState === 'open') channel.send(state)
+      }
       channel.onclose = () => {
         if (controlChannelRef.current !== channel) return
         controlChannelRef.current = null
@@ -1335,6 +1338,11 @@ function HomePage() {
       return
     }
 
+    if (!viewerAuthorized) {
+      setStreamMessage('Approve a mobile viewer before starting screen sharing.')
+      return
+    }
+
     if (socketRef.current?.readyState !== WebSocket.OPEN) {
       setStreamStatus('error')
       setStreamMessage('Pairing server is not connected.')
@@ -1855,6 +1863,7 @@ function HomePage() {
             onClick={startSharing}
             disabled={
               !pairingCode ||
+              !viewerAuthorized ||
               !['waiting', 'connected'].includes(pairingStatus) ||
               streamStatus === 'capturing' ||
               streamStatus === 'connecting' ||
@@ -1890,7 +1899,7 @@ function HomePage() {
             <button
               type="button"
               onClick={toggleRemoteControl}
-              disabled={!nativeHostAvailable || !viewerAuthorized || !viewerConnected || streamStatus !== 'streaming' || !controlChannelReady}
+              disabled={!nativeHostAvailable || !viewerAuthorized || !viewerConnected || streamStatus !== 'streaming'}
               className={`rounded-lg px-4 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${remoteControlEnabled ? 'bg-amber-600 text-white hover:bg-amber-500' : 'bg-emerald-600 text-white hover:bg-emerald-500'}`}
             >
               {remoteControlEnabled ? 'Disable remote control' : 'Enable remote control'}
@@ -1898,7 +1907,9 @@ function HomePage() {
           </div>
           <p className="mt-2 text-xs text-slate-500">
             {remoteControlEnabled
-              ? 'Control is enabled for this approved session.'
+              ? controlChannelReady
+                ? 'Control is enabled for this approved session.'
+                : 'Control is enabled on the laptop; waiting for the phone control channel.'
               : !nativeHostAvailable
                 ? 'Remote control is available in the installed Windows app.'
                 : !viewerAuthorized
@@ -1907,9 +1918,7 @@ function HomePage() {
                     ? 'Wait for the approved phone to connect.'
                     : streamStatus !== 'streaming'
                       ? 'Start screen sharing and wait for the live video.'
-                      : !controlChannelReady
-                        ? 'Waiting for the phone control channel to become ready.'
-                        : 'Control stays off until you enable it here.'}
+                      : 'Control stays off until you enable it here.'}
           </p>
         </div>
       </section>
