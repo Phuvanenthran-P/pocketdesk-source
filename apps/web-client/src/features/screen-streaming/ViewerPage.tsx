@@ -1,5 +1,13 @@
 
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+} from 'react'
 import { Monitor, Wifi, WifiOff, Play, RefreshCw, Maximize2, Minimize2 } from 'lucide-react'
 import {
   createViewerPointerButton,
@@ -42,6 +50,9 @@ type SignalMessage = {
 }
 
 const MAX_RECONNECT_DELAY = 15000
+type LockableScreenOrientation = ScreenOrientation & {
+  lock?: (orientation: OrientationLockType) => Promise<void>
+}
 const viewerTokenStorageKey = (code: string) =>
   `laptop-screen-mirror-viewer-token:${code}`
 
@@ -116,10 +127,11 @@ function ViewerPage() {
         await document.exitFullscreen()
       } else {
         await viewerShellRef.current?.requestFullscreen()
-        if (document.fullscreenElement === viewerShellRef.current && screen.orientation?.lock) {
+        const orientation = screen.orientation as LockableScreenOrientation | undefined
+        if (document.fullscreenElement === viewerShellRef.current && orientation?.lock) {
           orientationLockAttemptedRef.current = true
           try {
-            await screen.orientation.lock('landscape')
+            await orientation.lock('landscape')
             setLandscapeLockUnavailable(false)
           } catch {
             orientationLockAttemptedRef.current = false
@@ -241,19 +253,19 @@ function ViewerPage() {
     for (const key of pressedKeysRef.current) sendKey(key, false)
   }, [sendKey])
 
-  const handleKeyDown = useCallback((event: React.KeyboardEvent<HTMLVideoElement>) => {
+  const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLVideoElement>) => {
     if (!remoteControlEnabledRef.current || event.repeat) return
     event.preventDefault()
     sendKey(event.key, true)
   }, [sendKey])
 
-  const handleKeyUp = useCallback((event: React.KeyboardEvent<HTMLVideoElement>) => {
+  const handleKeyUp = useCallback((event: ReactKeyboardEvent<HTMLVideoElement>) => {
     if (!pressedKeysRef.current.has(event.key)) return
     event.preventDefault()
     sendKey(event.key, false)
   }, [sendKey])
 
-  const handleWheel = useCallback((event: React.WheelEvent<HTMLVideoElement>) => {
+  const handleWheel = useCallback((event: ReactWheelEvent<HTMLVideoElement>) => {
     if (!remoteControlEnabledRef.current) return
     event.preventDefault()
     const message = createViewerWheel(Math.max(-1200, Math.min(1200, Math.round(event.deltaY))))
