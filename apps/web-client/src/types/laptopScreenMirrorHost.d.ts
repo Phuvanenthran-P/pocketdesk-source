@@ -26,7 +26,7 @@ declare global {
     laptopScreenMirrorHost?: {
       getRuntimeVersion(): string
       updateRemoteInputSession(session: RemoteInputSessionState): Promise<boolean>
-      setRemoteControlEnabled(enabled: boolean): Promise<boolean>
+      setRemoteControlEnabled(enabled: boolean): Promise<{ ok: boolean; error?: string }>
       sendRemoteInput(message: string | ViewerInputMessage): Promise<{ ok: boolean; textFieldFocused?: boolean }>
     }
   }

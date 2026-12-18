@@ -3,13 +3,23 @@ const {spawn}=require('node:child_process');
 const readline=require('node:readline');
 const crypto=require('node:crypto');
 const path=require('node:path');
+const fs=require('node:fs');
 
 class RemoteInputBridge {
   constructor(command=path.join(__dirname,'../../..','native','windows-input','bin','Debug','net8.0-windows','RemoteInputBridge.exe')) {
     this.command=command; this.child=null; this.reader=null; this.queue=[]; this.session={};
   }
   setSession(session={}) { this.session={...this.session,...session}; if (!this.allowed) this.stop(); return {ok:true}; }
-  setEnabled(enabled) { this.session.enabled=Boolean(enabled); if (!this.session.enabled) this.release(); return {ok:this.session.enabled}; }
+  setEnabled(enabled) {
+    const requested = Boolean(enabled);
+    if (requested && !fs.existsSync(this.command)) {
+      this.session.enabled = false;
+      return { ok: false, error: `Windows input bridge was not found: ${this.command}` };
+    }
+    this.session.enabled = requested;
+    if (!requested) this.release();
+    return { ok: this.session.enabled };
+  }
   get allowed() { return Boolean(this.session.enabled&&this.session.authorized&&this.session.connected&&this.session.streaming&&this.session.capturing); }
   normalizeInput(input) {
     if (!input || input.version !== 1 || typeof input.type !== 'string') throw new Error('Invalid remote input payload');

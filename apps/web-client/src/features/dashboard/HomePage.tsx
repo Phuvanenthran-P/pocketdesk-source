@@ -251,9 +251,9 @@ function HomePage() {
     }
 
     try {
-      const enabled = await window.laptopScreenMirrorHost?.setRemoteControlEnabled(true)
-      if (!enabled) {
-        setPairingMessage('Windows did not enable remote input. Restart PocketDesk and try again.')
+      const result = await window.laptopScreenMirrorHost?.setRemoteControlEnabled(true)
+      if (!result?.ok) {
+        setPairingMessage(result?.error || 'Windows did not enable remote input. Restart PocketDesk and try again.')
         return
       }
 
@@ -493,7 +493,15 @@ function HomePage() {
             if (controlChannelRef.current !== channel || channel.readyState !== 'open') return
             const focusState = createHostControlState(remoteControlEnabledRef.current, Boolean(result.textFieldFocused))
             if (focusState) channel.send(focusState)
-          }).catch(() => {})
+          }).catch((error) => {
+            console.error('[HOST] Native remote input failed:', error)
+            remoteControlEnabledRef.current = false
+            setRemoteControlEnabledState(false)
+            setPairingMessage(error instanceof Error
+              ? `Remote input failed: ${error.message}`
+              : 'Remote input failed. Restart PocketDesk and try again.')
+            disableRemoteControl()
+          })
         }
       }
       if (channel.readyState === 'open') setControlChannelReady(true)
