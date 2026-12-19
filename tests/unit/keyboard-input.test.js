@@ -102,6 +102,24 @@ test('creates and validates mobile text messages within protocol limits', async 
   assert.equal(createViewerText('x'.repeat(1001)), null);
 });
 
+test('extracts inserted mobile text without dropping spaces or consecutive words', async () => {
+  const { insertedText } = await import('../../apps/web-client/src/services/remote-input/text-delta.mjs');
+  let input = '';
+  const typed = [];
+  for (const next of ['h', 'he', 'hel', 'hell', 'hello', 'hello ', 'hello w', 'hello wo', 'hello wor', 'hello worl', 'hello world']) {
+    const inserted = insertedText(input, next);
+    if (inserted) typed.push(inserted);
+    input = next;
+  }
+  assert.deepEqual(typed, ['h', 'e', 'l', 'l', 'o', ' ', 'w', 'o', 'r', 'l', 'd']);
+
+  assert.equal(insertedText('hello world', 'hello  world'), ' ');
+  assert.equal(insertedText('hello world', 'hello brave world'), 'brave ');
+  assert.equal(insertedText('hello world', 'hello worl'), ''); // deletion is sent as a key event
+  assert.equal(insertedText('hello', 'hello'), '');
+  assert.equal(insertedText('', '🙂 '), '🙂 ');
+});
+
 test('signals editable laptop targets to the mobile keyboard without activating for ordinary taps', async () => {
   const { createHostControlState, parseHostControlState } = await import('../../apps/web-client/src/services/remote-input/protocol.mjs');
   assert.deepEqual(parseHostControlState(createHostControlState(true, true)), {

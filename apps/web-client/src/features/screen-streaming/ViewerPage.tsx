@@ -18,6 +18,7 @@ import {
   parseHostControlState,
 } from '../../services/remote-input/protocol.mjs'
 import { mapViewerPointer } from '../../services/remote-input/pointer-mapper.mjs'
+import { insertedText } from '../../services/remote-input/text-delta.mjs'
 import {
   DEFAULT_ICE_SERVERS,
   parseIceServers,
@@ -62,6 +63,7 @@ function ViewerPage() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const mobileKeyboardRef = useRef<HTMLTextAreaElement>(null)
   const mobileKeyboardComposingRef = useRef(false)
+  const mobileKeyboardValueRef = useRef('')
   const socketRef = useRef<WebSocket | null>(null)
   const peerRef = useRef<RTCPeerConnection | null>(null)
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([])
@@ -1409,21 +1411,22 @@ function ViewerPage() {
             autoCorrect="off"
             spellCheck={false}
             inputMode={remoteTextFieldFocused || mobileKeyboardOpen ? 'text' : 'none'}
-            onBeforeInput={(event) => {
-              const inputEvent = event.nativeEvent as InputEvent
-              if (inputEvent.isComposing || mobileKeyboardComposingRef.current) return
-              if (inputEvent.data) sendMobileText(inputEvent.data)
-            }}
             onCompositionStart={() => { mobileKeyboardComposingRef.current = true }}
             onCompositionEnd={(event) => {
               mobileKeyboardComposingRef.current = false
-              if (event.data) sendMobileText(event.data)
-              event.currentTarget.value = ''
+              const value = event.currentTarget.value
+              const committedText = value.startsWith(mobileKeyboardValueRef.current)
+                ? value.slice(mobileKeyboardValueRef.current.length)
+                : value
+              if (committedText) sendMobileText(committedText)
+              mobileKeyboardValueRef.current = value
             }}
             onChange={(event) => {
-              // Text is sent from beforeinput/compositionend. Do not resend the
-              // textarea's resulting value; mobile IMEs may report both paths.
-              event.currentTarget.value = ''
+              if (mobileKeyboardComposingRef.current) return
+              const value = event.currentTarget.value
+              const delta = insertedText(mobileKeyboardValueRef.current, value)
+              if (delta) sendMobileText(delta)
+              mobileKeyboardValueRef.current = value
             }}
             onKeyDown={(event) => {
               if (['Backspace', 'Enter', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
@@ -1441,18 +1444,28 @@ function ViewerPage() {
             onBlur={() => setMobileKeyboardOpen(false)}
             className="fixed bottom-0 left-0 h-px w-px resize-none overflow-hidden border-0 p-0 opacity-[0.01]"
             style={{ fontSize: '16px' }}
-            tabIndex={-1}
+            tabIndex={0}
           />
 
           <button
             type="button"
-            aria-label="Open phone keyboard for the remote desktop"
             aria-pressed={mobileKeyboardOpen}
-            title="Open phone keyboard"
-            onPointerDown={(event) => event.stopPropagation()}
+            title={mobileKeyboardOpen ? 'Hide phone keyboard' : 'Open phone keyboard'}
+            aria-label={mobileKeyboardOpen ? 'Hide phone keyboard' : 'Open phone keyboard for the remote desktop'}
+            onPointerDown={(event) => {
+              // Keep focus on the input until click toggles it. Touch browsers
+              // otherwise blur the input before the click handler can close it.
+              event.preventDefault()
+              event.stopPropagation()
+            }}
             onClick={() => {
-              setMobileKeyboardOpen(true)
-              window.setTimeout(() => mobileKeyboardRef.current?.focus({ preventScroll: true }), 0)
+              const opening = !mobileKeyboardOpen
+              setMobileKeyboardOpen(opening)
+              if (opening) {
+                window.setTimeout(() => mobileKeyboardRef.current?.focus({ preventScroll: true }), 0)
+              } else {
+                mobileKeyboardRef.current?.blur()
+              }
             }}
             className="fixed bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] right-3 z-30 flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-black/65 text-white shadow-lg backdrop-blur active:bg-black/85"
           >
