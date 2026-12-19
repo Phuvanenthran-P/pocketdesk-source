@@ -249,23 +249,24 @@ function ViewerPage() {
       if (elapsed >= 450) return
       const position = getVideoPointerPosition(event)
       if (!position) return
-      if (pendingTapRef.current && performance.now() - pendingTapRef.current.at <= 300) {
+      const now = performance.now()
+      const isDoubleTap = pendingTapRef.current !== null && now - pendingTapRef.current.at <= 300
+      if (pendingTapRef.current) {
         clearTimeout(pendingTapRef.current.timer)
         pendingTapRef.current = null
+      }
+      if (isDoubleTap) {
         const move = createViewerPointerMove(position.x, position.y)
         if (move && controlChannelRef.current?.readyState === 'open') controlChannelRef.current.send(move)
         sendPointerButton('right', true)
         sendPointerButton('right', false)
       } else {
-        if (pendingTapRef.current) clearTimeout(pendingTapRef.current.timer)
-        const tap = { x: position.x, y: position.y, at: performance.now(), timer: setTimeout(() => {
-          const move = createViewerPointerMove(tap.x, tap.y)
-          if (move && controlChannelRef.current?.readyState === 'open' && remoteControlEnabledRef.current) {
-            controlChannelRef.current.send(move)
-            sendPointerButton('left', true)
-            sendPointerButton('left', false)
-          }
-          pendingTapRef.current = null
+        const move = createViewerPointerMove(position.x, position.y)
+        if (move && controlChannelRef.current?.readyState === 'open') controlChannelRef.current.send(move)
+        sendPointerButton('left', true)
+        sendPointerButton('left', false)
+        const tap = { x: position.x, y: position.y, at: now, timer: window.setTimeout(() => {
+          if (pendingTapRef.current === tap) pendingTapRef.current = null
         }, 300) }
         pendingTapRef.current = tap
       }
@@ -1408,6 +1409,11 @@ function ViewerPage() {
             autoCorrect="off"
             spellCheck={false}
             inputMode={remoteTextFieldFocused || mobileKeyboardOpen ? 'text' : 'none'}
+            onBeforeInput={(event) => {
+              const inputEvent = event.nativeEvent as InputEvent
+              if (inputEvent.isComposing || mobileKeyboardComposingRef.current) return
+              if (inputEvent.data) sendMobileText(inputEvent.data)
+            }}
             onCompositionStart={() => { mobileKeyboardComposingRef.current = true }}
             onCompositionEnd={(event) => {
               mobileKeyboardComposingRef.current = false
@@ -1415,14 +1421,14 @@ function ViewerPage() {
               event.currentTarget.value = ''
             }}
             onChange={(event) => {
-              if (mobileKeyboardComposingRef.current) return
-              const text = event.currentTarget.value
-              if (text) sendMobileText(text)
+              // Text is sent from beforeinput/compositionend. Do not resend the
+              // textarea's resulting value; mobile IMEs may report both paths.
               event.currentTarget.value = ''
             }}
             onKeyDown={(event) => {
               if (['Backspace', 'Enter', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
                 event.preventDefault()
+                if (event.repeat) return
                 sendKey(event.key, true)
               }
             }}

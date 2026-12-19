@@ -96,6 +96,8 @@ test('a stale bridge exit cannot clear a replacement process or its queued input
 test('creates and validates mobile text messages within protocol limits', async () => {
   const { createViewerText, parseViewerInputMessage } = await import('../../apps/web-client/src/services/remote-input/protocol.mjs');
   assert.deepEqual(parseViewerInputMessage(createViewerText('Hello, 世界!')), { version: 1, type: 'text-input', text: 'Hello, 世界!' });
+  assert.deepEqual(parseViewerInputMessage(createViewerText('a b')), { version: 1, type: 'text-input', text: 'a b' });
+  assert.deepEqual(parseViewerInputMessage(createViewerText('  ')), { version: 1, type: 'text-input', text: '  ' });
   assert.equal(createViewerText(''), null);
   assert.equal(createViewerText('x'.repeat(1001)), null);
 });
