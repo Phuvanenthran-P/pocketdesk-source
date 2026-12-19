@@ -58,6 +58,41 @@ test('remote input probe only succeeds after Windows accepts a real input event'
   fs.unlinkSync(executable);
 });
 
+test('a stale bridge exit cannot clear a replacement process or its queued input', async () => {
+  const executable = path.join(os.tmpdir(), `pocketdesk-bridge-race-${process.pid}.exe`);
+  fs.writeFileSync(executable, 'test');
+  const children = [];
+  const bridge = new RemoteInputBridge(executable, {
+    isWindows: false,
+    spawnProcess: () => {
+      const child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.stdin = new PassThrough();
+      child.kill = () => {};
+      children.push(child);
+      return child;
+    },
+  });
+  bridge.setSession({ authorized: true, connected: true, capturing: true, streaming: true });
+  bridge.setEnabled(true);
+
+  const firstInput = bridge.send({ version: 1, type: 'key-down', key: 'a' });
+  const firstRejected = assert.rejects(firstInput, /Native input bridge stopped/);
+  bridge.stop();
+  const replacementInput = bridge.send({ version: 1, type: 'key-down', key: 'b' });
+  const replacement = children[1];
+
+  children[0].emit('exit', 0, null);
+  replacement.stdout.write('{"ok":true}\n');
+
+  assert.deepEqual(await replacementInput, { ok: true });
+  await firstRejected;
+  assert.equal(bridge.child, replacement);
+  bridge.stop();
+  fs.unlinkSync(executable);
+});
+
 test('creates and validates mobile text messages within protocol limits', async () => {
   const { createViewerText, parseViewerInputMessage } = await import('../../apps/web-client/src/services/remote-input/protocol.mjs');
   assert.deepEqual(parseViewerInputMessage(createViewerText('Hello, 世界!')), { version: 1, type: 'text-input', text: 'Hello, 世界!' });

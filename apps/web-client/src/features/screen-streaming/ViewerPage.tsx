@@ -921,26 +921,35 @@ function ViewerPage() {
         }
       }
 
-      const controlChannel = pc.createDataChannel('laptopscreenmirror-control-v1', { ordered: true })
-      controlChannelRef.current = controlChannel
-      const requestControlState = () => {
-        if (controlChannel.readyState === 'open') controlChannel.send('control-state-request')
-      }
-      controlChannel.onopen = requestControlState
-      controlChannel.onmessage = (messageEvent) => {
-        const state = parseHostControlState(messageEvent.data)
-        if (!state) return
-        remoteControlEnabledRef.current = state.enabled
-        setRemoteControlEnabled(state.enabled)
-        setRemoteTextFieldFocused(state.enabled && Boolean(state.textFieldFocused))
-        if (state.enabled && state.textFieldFocused) mobileKeyboardRef.current?.focus({ preventScroll: true })
-        if (!state.enabled) releasePointerButtons()
-      }
-      if (controlChannel.readyState === 'open') requestControlState()
-      controlChannel.onclose = () => {
-        remoteControlEnabledRef.current = false
-        setRemoteControlEnabled(false)
-        releasePointerButtons()
+      pc.ondatachannel = (event) => {
+        const controlChannel = event.channel
+        if (controlChannel.label !== 'laptopscreenmirror-control-v1') {
+          controlChannel.close()
+          return
+        }
+        controlChannelRef.current?.close()
+        controlChannelRef.current = controlChannel
+        const requestControlState = () => {
+          if (controlChannel.readyState === 'open') controlChannel.send('control-state-request')
+        }
+        controlChannel.onopen = requestControlState
+        controlChannel.onmessage = (messageEvent) => {
+          const state = parseHostControlState(messageEvent.data)
+          if (!state) return
+          remoteControlEnabledRef.current = state.enabled
+          setRemoteControlEnabled(state.enabled)
+          setRemoteTextFieldFocused(state.enabled && Boolean(state.textFieldFocused))
+          if (state.enabled && state.textFieldFocused) mobileKeyboardRef.current?.focus({ preventScroll: true })
+          if (!state.enabled) releasePointerButtons()
+        }
+        controlChannel.onclose = () => {
+          if (controlChannelRef.current !== controlChannel) return
+          controlChannelRef.current = null
+          remoteControlEnabledRef.current = false
+          setRemoteControlEnabled(false)
+          releasePointerButtons()
+        }
+        if (controlChannel.readyState === 'open') requestControlState()
       }
 
       pc.ontrack = (event) => {

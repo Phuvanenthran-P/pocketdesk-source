@@ -476,8 +476,7 @@ function HomePage() {
 
     peerConnectionRef.current = pc
 
-    pc.ondatachannel = (event) => {
-      const channel = event.channel
+    const attachControlChannel = (channel: RTCDataChannel) => {
       if (channel.label !== 'laptopscreenmirror-control-v1') {
         channel.close()
         return
@@ -528,6 +527,12 @@ function HomePage() {
         sendControlState()
       }
     }
+
+    // The offerer must create the data channel before createOffer() so its
+    // SDP includes the SCTP application section. The viewer can then receive
+    // this channel after applying the offer and answer with it negotiated.
+    pc.ondatachannel = (event) => attachControlChannel(event.channel)
+    attachControlChannel(pc.createDataChannel('laptopscreenmirror-control-v1', { ordered: true }))
 
     pc.oniceconnectionstatechange = () => {
       if (peerConnectionRef.current !== pc) return

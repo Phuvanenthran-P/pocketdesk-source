@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { spawn } = require('node:child_process');
-const { app, ipcMain, desktopCapturer, session } = require('electron');
+const { app, ipcMain, desktopCapturer, session, dialog } = require('electron');
 const { DeviceManager } = require('../android-control/device-manager.cjs');
 const { ScrcpyManager } = require('../android-control/scrcpy-manager.cjs');
 const { CaptureManager } = require('../windows-control/capture-manager.cjs');
@@ -87,7 +87,27 @@ app.whenReady().then(async () => {
     if (!win || event.sender !== win.webContents) return false;
     return isAllowedNavigation(event.senderFrame?.url || '', devUrl, builtIndex);
   };
-  registerIpc({ ipcMain, deviceManager: devices, scrcpyManager: scrcpy, captureManager: capture, remoteInputBridge: remoteInput, isTrustedSender });
+  registerIpc({
+    ipcMain,
+    deviceManager: devices,
+    scrcpyManager: scrcpy,
+    captureManager: capture,
+    remoteInputBridge: remoteInput,
+    isTrustedSender,
+    confirmRemoteControl: async () => {
+      const result = await dialog.showMessageBox(win, {
+        type: 'warning',
+        title: 'Allow mobile remote control?',
+        message: 'Give the approved mobile viewer control of this computer?',
+        detail: 'The viewer can click, scroll, move the pointer, and type while this session is active.',
+        buttons: ['Allow remote control', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      });
+      return result.response === 0;
+    },
+  });
 
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event, url) => {

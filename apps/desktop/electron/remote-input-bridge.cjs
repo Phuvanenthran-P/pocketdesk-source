@@ -51,21 +51,39 @@ class RemoteInputBridge {
   }
   ensureStarted() {
     if (this.child) return;
-    this.child=this.spawnProcess(this.command,[],{windowsHide:true,stdio:['pipe','pipe','pipe']});
-    this.child.stderr?.on('data', (chunk) => console.error(`[REMOTE INPUT] ${chunk.toString().trim()}`));
-    this.reader=readline.createInterface({input:this.child.stdout});
-    this.reader.on('line',line=>{const item=this.queue.shift(); if(!item)return;try{const result=JSON.parse(line);result?.ok?item.resolve(result):item.reject(new Error(result?.error||'Native input rejected'));}catch(error){item.reject(error);}});
-    const clear=()=>{for(const item of this.queue.splice(0))item.reject(new Error('Native input bridge stopped'));this.child=null;this.reader?.close();this.reader=null;};
-    this.child.once('exit',clear); this.child.once('error',clear);
-    this.child.stdin.write(JSON.stringify({action:'authorize',token:crypto.randomBytes(24).toString('hex')})+'\n');
+    const child=this.spawnProcess(this.command,[],{windowsHide:true,stdio:['pipe','pipe','pipe']});
+    const reader=readline.createInterface({input:child.stdout});
+    this.child=child;
+    this.reader=reader;
+    child.stderr?.on('data', (chunk) => console.error(`[REMOTE INPUT] ${chunk.toString().trim()}`));
+    reader.on('line',line=>{const item=this.queue.shift(); if(!item)return;try{const result=JSON.parse(line);result?.ok?item.resolve(result):item.reject(new Error(result?.error||'Native input rejected'));}catch(error){item.reject(error);}});
+    const clear=()=>{
+      if(this.child!==child)return;
+      for(const item of this.queue.splice(0))item.reject(new Error('Native input bridge stopped'));
+      this.child=null;
+      if(this.reader===reader){reader.close();this.reader=null;}
+    };
+    child.once('exit',clear); child.once('error',clear);
+    child.stdin.write(JSON.stringify({action:'authorize',token:crypto.randomBytes(24).toString('hex')})+'\n');
   }
   send(input) {
     if (!this.allowed) return Promise.reject(new Error('Remote input is not authorized or active'));
     let command; try { command=this.normalizeInput(input); } catch(error) { return Promise.reject(error); }
-    this.ensureStarted();
-    return new Promise((resolve,reject)=>{this.queue.push({resolve,reject});this.child.stdin.write(JSON.stringify(command)+'\n');});
+    try { this.ensureStarted(); } catch(error) { return Promise.reject(error); }
+    return new Promise((resolve,reject)=>{
+      this.queue.push({resolve,reject});
+      try { this.child.stdin.write(JSON.stringify(command)+'\n'); }
+      catch(error) { this.queue.pop(); reject(error); }
+    });
   }
   release(){if(this.child) {this.child.stdin.write(JSON.stringify({action:'release-all'})+'\n');} }
-  stop(){if(this.child){try{this.release();this.child.kill();}catch{}this.child=null;}this.reader?.close();this.reader=null;}
+  stop(){
+    const child=this.child;
+    this.child=null;
+    for(const item of this.queue.splice(0))item.reject(new Error('Native input bridge stopped'));
+    this.reader?.close();
+    this.reader=null;
+    if(child){try{child.stdin.write(JSON.stringify({action:'release-all'})+'\n');child.kill();}catch{}}
+  }
 }
 module.exports={RemoteInputBridge};
