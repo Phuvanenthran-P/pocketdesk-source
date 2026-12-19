@@ -254,11 +254,20 @@ function HomePage() {
         return
       }
 
+      const probe = await window.laptopScreenMirrorHost?.probeRemoteInput()
+      if (!probe?.ok) {
+        await window.laptopScreenMirrorHost?.setRemoteControlEnabled(false)
+        setPairingMessage(probe?.error || 'Windows did not accept remote input. Restart PocketDesk and try again.')
+        return
+      }
+
       remoteControlEnabledRef.current = true
       setRemoteControlEnabledState(true)
       if (channel?.readyState === 'open') channel.send(createHostControlState(true)!)
       setPairingMessage(channel?.readyState === 'open'
-        ? 'Remote control is enabled for the approved phone.'
+        ? probe.elevated
+          ? 'Remote control is enabled for the approved phone. PocketDesk is running with administrator permission.'
+          : 'Remote control is enabled for the approved phone.'
         : 'Remote control is enabled on the laptop; waiting for the phone control channel.')
     } catch (error) {
       console.error('[HOST] Unable to enable native remote input:', error)

@@ -1,6 +1,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const { PassThrough } = require('node:stream');
 const { validateInput } = require('../../shared/protocol/input-schema');
 const { RemoteInputBridge } = require('../../apps/desktop/electron/remote-input-bridge.cjs');
 
@@ -21,6 +26,36 @@ test('normalizes allowed key-down and key-up events for the Windows bridge', () 
   assert.deepEqual(bridge.normalizeInput({ version: 1, type: 'key-down', key: 'Backspace' }), { action: 'key.down', key: 'Backspace' });
   assert.deepEqual(bridge.normalizeInput({ version: 1, type: 'key-up', key: 'a' }), { action: 'key.up', key: 'a' });
   assert.throws(() => bridge.normalizeInput({ version: 1, type: 'key-down', key: 'UnrecognizedKey' }), /Invalid remote input payload/);
+});
+
+test('remote input probe reports disabled sessions without starting the native process', async () => {
+  const bridge = new RemoteInputBridge('unused-test-command', { isWindows: false });
+  assert.deepEqual(await bridge.probe(), {
+    ok: false,
+    error: 'Approve and connect the mobile viewer, then start screen sharing before enabling remote control.',
+  });
+});
+
+test('remote input probe only succeeds after Windows accepts a real input event', async () => {
+  const executable = path.join(os.tmpdir(), `pocketdesk-bridge-${process.pid}.exe`);
+  fs.writeFileSync(executable, 'test');
+  const bridgeProcess = new EventEmitter();
+  bridgeProcess.stdout = new PassThrough();
+  bridgeProcess.stderr = new PassThrough();
+  bridgeProcess.stdin = new PassThrough();
+  bridgeProcess.kill = () => {};
+  const bridge = new RemoteInputBridge(executable, {
+    isWindows: false,
+    spawnProcess: () => bridgeProcess,
+  });
+  bridge.setSession({ authorized: true, connected: true, capturing: true, streaming: true });
+  bridge.setEnabled(true);
+  const result = bridge.probe();
+  await new Promise((resolve) => setImmediate(resolve));
+  bridgeProcess.stdout.write('{"ok":true}\n');
+  assert.deepEqual(await result, { ok: true, elevated: false });
+  bridge.stop();
+  fs.unlinkSync(executable);
 });
 
 test('creates and validates mobile text messages within protocol limits', async () => {

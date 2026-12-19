@@ -27,6 +27,7 @@ declare global {
       getRuntimeVersion(): string
       updateRemoteInputSession(session: RemoteInputSessionState): Promise<boolean>
       setRemoteControlEnabled(enabled: boolean): Promise<{ ok: boolean; error?: string }>
+      probeRemoteInput(): Promise<{ ok: boolean; error?: string; elevated?: boolean }>
       sendRemoteInput(message: string | ViewerInputMessage): Promise<{ ok: boolean; textFieldFocused?: boolean }>
     }
   }

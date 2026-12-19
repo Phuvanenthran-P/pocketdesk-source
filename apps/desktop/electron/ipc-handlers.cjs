@@ -8,6 +8,7 @@ function registerIpc({ipcMain,deviceManager,scrcpyManager,captureManager,remoteI
   handle('android:start',async(_,serial)=>{const d=deviceManager.get(serial);if(!d||d.state!=='device')throw new Error('Android device is not authorized');return {pid:await scrcpyManager.start(serial)};});
   handle('android:stop',()=>{scrcpyManager.stop();return {ok:true};});
   handle('remote-control:set-enabled',(_,enabled)=>remoteInputBridge.setEnabled(enabled));
+  handle('remote-control:probe',()=>remoteInputBridge.probe());
   handle('remote-control:update-session',(_,session)=>remoteInputBridge.setSession(session));
   handle('remote-control:send-input',(_,input)=>remoteInputBridge.send(input));
   if(captureManager){handle('capture:list',()=>captureManager.listSources().then(s=>s.map(x=>({id:x.id,name:x.name,displayId:x.display_id}))));handle('capture:select',(_,id)=>captureManager.selectSource(id));}

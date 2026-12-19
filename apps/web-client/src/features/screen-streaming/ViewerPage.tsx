@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from 'react'
-import { Monitor, Wifi, WifiOff, Play, RefreshCw, Maximize2, Minimize2 } from 'lucide-react'
+import { Monitor, Wifi, WifiOff, Play, RefreshCw, Maximize2, Minimize2, Keyboard } from 'lucide-react'
 import {
   createViewerPointerButton,
   createViewerPointerMove,
@@ -81,8 +81,8 @@ function ViewerPage() {
   const pressedButtonsRef = useRef(new Set<'left' | 'right'>())
   const pressedKeysRef = useRef(new Set<string>())
   const lastPointerMoveRef = useRef(0)
-  const touchPointersRef = useRef(new Map<number, { x: number; y: number }>())
-  const touchScrollActiveRef = useRef(false)
+  const touchPointersRef = useRef(new Map<number, { startX: number; startY: number; lastX: number; lastY: number; startedAt: number; mode: 'pending' | 'scroll' | 'drag' }>())
+  const pendingTapRef = useRef<{ x: number; y: number; at: number; timer: ReturnType<typeof setTimeout> } | null>(null)
 
   const heartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const lastPongRef = useRef(0)
@@ -105,6 +105,7 @@ function ViewerPage() {
   const [playbackBlocked, setPlaybackBlocked] = useState(false)
   const [remoteControlEnabled, setRemoteControlEnabled] = useState(false)
   const [remoteTextFieldFocused, setRemoteTextFieldFocused] = useState(false)
+  const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState(false)
   const [viewerFullscreen, setViewerFullscreen] = useState(false)
   const [landscapeLockUnavailable, setLandscapeLockUnavailable] = useState(false)
   useEffect(() => {
@@ -172,16 +173,36 @@ function ViewerPage() {
   }, [viewerFullscreen])
 
   const handlePointerMove = useCallback((event: ReactPointerEvent<HTMLVideoElement>) => {
-    if (event.pointerType === 'touch' && touchScrollActiveRef.current) {
-      const previous = touchPointersRef.current.get(event.pointerId)
-      touchPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
-      if (touchPointersRef.current.size > 1 && previous) {
-        const delta = Math.max(-1200, Math.min(1200, Math.round(((previous.y - event.clientY) * 1.5) / touchPointersRef.current.size)))
-        const wheel = createViewerWheel(delta)
-        if (wheel && controlChannelRef.current?.readyState === 'open' && remoteControlEnabledRef.current) {
-          controlChannelRef.current.send(wheel)
+    if (event.pointerType === 'touch') {
+      const touch = touchPointersRef.current.get(event.pointerId)
+      if (!touch || !remoteControlEnabledRef.current) return
+      const distance = Math.hypot(event.clientX - touch.startX, event.clientY - touch.startY)
+      if (touch.mode === 'pending' && distance > 8) {
+        if (performance.now() - touch.startedAt >= 450) {
+          touch.mode = 'drag'
+          if (pendingTapRef.current) {
+            clearTimeout(pendingTapRef.current.timer)
+            pendingTapRef.current = null
+          }
+        } else {
+          touch.mode = 'scroll'
+          if (pendingTapRef.current) {
+            clearTimeout(pendingTapRef.current.timer)
+            pendingTapRef.current = null
+          }
         }
       }
+      if (touch.mode === 'scroll') {
+        const delta = Math.max(-1200, Math.min(1200, Math.round((touch.lastY - event.clientY) * 2)))
+        const wheel = delta ? createViewerWheel(delta) : null
+        if (wheel && controlChannelRef.current?.readyState === 'open') controlChannelRef.current.send(wheel)
+      } else if (touch.mode === 'drag') {
+        const position = getVideoPointerPosition(event)
+        const move = position && createViewerPointerMove(position.x, position.y)
+        if (move && controlChannelRef.current?.readyState === 'open') controlChannelRef.current.send(move)
+      }
+      touch.lastX = event.clientX
+      touch.lastY = event.clientY
       return
     }
     if (!remoteControlEnabledRef.current) return
@@ -197,21 +218,20 @@ function ViewerPage() {
   }, [getVideoPointerPosition])
 
   const handlePointerDown = useCallback((event: ReactPointerEvent<HTMLVideoElement>) => {
-    if (event.pointerType === 'touch') event.preventDefault()
+    if (event.pointerType === 'touch') {
+      event.preventDefault()
+      if (!remoteControlEnabledRef.current) return
+      event.currentTarget.setPointerCapture(event.pointerId)
+      const now = performance.now()
+      touchPointersRef.current.set(event.pointerId, {
+        startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
+        startedAt: now, mode: 'pending',
+      })
+      return
+    }
     if (!remoteControlEnabledRef.current || (event.button !== 0 && event.button !== 2)) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
-    if (event.pointerType === 'touch') {
-      touchPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
-      if (touchPointersRef.current.size > 1) {
-        touchScrollActiveRef.current = true
-        releasePointerButtons()
-        return
-      }
-    }
-    // Focus an invisible local input during the user's tap so Android opens its
-    // keyboard while the remote pointer click is delivered to the laptop.
-    if (event.pointerType === 'touch') mobileKeyboardRef.current?.focus({ preventScroll: true })
     const position = getVideoPointerPosition(event)
     const channel = controlChannelRef.current
     const move = position && createViewerPointerMove(position.x, position.y)
@@ -220,23 +240,46 @@ function ViewerPage() {
   }, [getVideoPointerPosition, releasePointerButtons, sendPointerButton])
 
   const handlePointerUp = useCallback((event: ReactPointerEvent<HTMLVideoElement>) => {
-    if (event.pointerType === 'touch' && touchScrollActiveRef.current) {
+    if (event.pointerType === 'touch') {
+      const touch = touchPointersRef.current.get(event.pointerId)
       touchPointersRef.current.delete(event.pointerId)
-      if (touchPointersRef.current.size === 0) touchScrollActiveRef.current = false
       event.preventDefault()
+      if (!touch || !remoteControlEnabledRef.current || touch.mode !== 'pending') return
+      const elapsed = performance.now() - touch.startedAt
+      if (elapsed >= 450) return
+      const position = getVideoPointerPosition(event)
+      if (!position) return
+      if (pendingTapRef.current && performance.now() - pendingTapRef.current.at <= 300) {
+        clearTimeout(pendingTapRef.current.timer)
+        pendingTapRef.current = null
+        const move = createViewerPointerMove(position.x, position.y)
+        if (move && controlChannelRef.current?.readyState === 'open') controlChannelRef.current.send(move)
+        sendPointerButton('right', true)
+        sendPointerButton('right', false)
+      } else {
+        if (pendingTapRef.current) clearTimeout(pendingTapRef.current.timer)
+        const tap = { x: position.x, y: position.y, at: performance.now(), timer: setTimeout(() => {
+          const move = createViewerPointerMove(tap.x, tap.y)
+          if (move && controlChannelRef.current?.readyState === 'open' && remoteControlEnabledRef.current) {
+            controlChannelRef.current.send(move)
+            sendPointerButton('left', true)
+            sendPointerButton('left', false)
+          }
+          pendingTapRef.current = null
+        }, 300) }
+        pendingTapRef.current = tap
+      }
       return
     }
-    if (event.pointerType === 'touch') touchPointersRef.current.delete(event.pointerId)
     if (event.button !== 0 && event.button !== 2) return
     if (!pressedButtonsRef.current.has(event.button === 2 ? 'right' : 'left')) return
     event.preventDefault()
     sendPointerButton(event.button === 2 ? 'right' : 'left', false)
-  }, [sendPointerButton])
+  }, [getVideoPointerPosition, sendPointerButton])
 
   const handlePointerCancel = useCallback((event: ReactPointerEvent<HTMLVideoElement>) => {
     if (event.pointerType === 'touch') {
       touchPointersRef.current.delete(event.pointerId)
-      if (touchPointersRef.current.size === 0) touchScrollActiveRef.current = false
     }
     releasePointerButtons()
   }, [releasePointerButtons])
@@ -1166,6 +1209,9 @@ function ViewerPage() {
 
     return () => {
       shouldReconnectRef.current = false
+      if (pendingTapRef.current) clearTimeout(pendingTapRef.current.timer)
+      pendingTapRef.current = null
+      touchPointersRef.current.clear()
 
       if (heartbeatTimerRef.current) {
         clearInterval(heartbeatTimerRef.current)
@@ -1326,7 +1372,7 @@ function ViewerPage() {
               onWheel={handleWheel}
               onContextMenu={(event) => event.preventDefault()}
               onDragStart={(event) => event.preventDefault()}
-              style={{ touchAction: 'none', overscrollBehavior: 'contain', userSelect: 'none', WebkitUserSelect: 'none', cursor: remoteControlEnabled ? 'crosshair' : 'default' }}
+              style={{ touchAction: 'none', overscrollBehavior: 'contain', userSelect: 'none', WebkitUserSelect: 'none', cursor: 'default' }}
               className={
                 videoReady
                   ? viewerFullscreen ? 'h-full w-full object-fill' : 'h-full w-full object-contain'
@@ -1352,7 +1398,7 @@ function ViewerPage() {
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            inputMode={remoteTextFieldFocused ? 'text' : 'none'}
+            inputMode={remoteTextFieldFocused || mobileKeyboardOpen ? 'text' : 'none'}
             onCompositionStart={() => { mobileKeyboardComposingRef.current = true }}
             onCompositionEnd={(event) => {
               mobileKeyboardComposingRef.current = false
@@ -1377,10 +1423,26 @@ function ViewerPage() {
                 sendKey(event.key, false)
               }
             }}
+            onBlur={() => setMobileKeyboardOpen(false)}
             className="fixed bottom-0 left-0 h-px w-px resize-none overflow-hidden border-0 p-0 opacity-[0.01]"
             style={{ fontSize: '16px' }}
             tabIndex={-1}
           />
+
+          <button
+            type="button"
+            aria-label="Open phone keyboard for the remote desktop"
+            aria-pressed={mobileKeyboardOpen}
+            title="Open phone keyboard"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => {
+              setMobileKeyboardOpen(true)
+              window.setTimeout(() => mobileKeyboardRef.current?.focus({ preventScroll: true }), 0)
+            }}
+            className="fixed bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] right-3 z-30 flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-black/65 text-white shadow-lg backdrop-blur active:bg-black/85"
+          >
+            <Keyboard className="h-5 w-5" />
+          </button>
 
           {playbackBlocked && (
             <button
@@ -1397,7 +1459,7 @@ function ViewerPage() {
         <p className={status === 'streaming'
           ? viewerFullscreen ? 'hidden' : 'order-3 flex shrink-0 items-center justify-between gap-2 px-1 pb-1 text-[11px] text-slate-400 sm:text-xs'
           : 'text-center text-sm text-slate-400'} aria-live="polite">
-          <span>{status === 'streaming' ? landscapeLockUnavailable ? 'Rotate your phone to landscape · tap to click · two-finger scroll' : 'Tap to click · drag to move · two-finger scroll' : remoteControlEnabled ? 'Touch control is enabled.' : 'Viewing only. Enable remote control on the Windows app to use touch.'}</span>
+          <span>{status === 'streaming' ? `${landscapeLockUnavailable ? 'Rotate to landscape · ' : ''}Tap to click · double tap for right-click · swipe to scroll · hold and drag to move` : remoteControlEnabled ? 'Touch control is enabled.' : 'Viewing only. Enable remote control on the Windows app to use touch.'}</span>
           {status === 'streaming' && <span className={remoteControlEnabled ? 'shrink-0 text-emerald-300' : 'shrink-0 text-amber-300'}>{remoteControlEnabled ? remoteTextFieldFocused ? 'Keyboard ready' : 'Touch enabled' : 'View only'}</span>}
         </p>
 
