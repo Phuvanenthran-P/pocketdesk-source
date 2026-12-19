@@ -50,7 +50,7 @@ function Sidebar({ activePage, onNavigate, mobileDrawer = false, collapsed = fal
     <aside className={`flex h-full shrink-0 flex-col border-r border-slate-800 bg-slate-950 text-white ${mobileDrawer ? 'w-72' : compact ? 'w-16' : 'w-16 md:w-60'}`}>
       {/* Application header */}
       <div className={`flex h-16 items-center justify-center gap-3 border-b border-slate-800 ${mobileDrawer ? 'justify-start px-5' : compact ? 'px-0' : 'px-0 md:justify-start md:px-5'}`}>
-        <img src="/favicon.svg" alt="" className="h-7 w-7 shrink-0" />
+        <img src="./favicon.svg" alt="" className="h-7 w-7 shrink-0" />
 
           <span className={`${mobileDrawer ? '' : compact ? 'hidden' : 'hidden md:inline'} font-semibold tracking-tight`}>
           PocketDesk
