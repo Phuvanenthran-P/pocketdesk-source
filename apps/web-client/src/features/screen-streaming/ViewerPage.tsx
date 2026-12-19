@@ -880,6 +880,10 @@ function ViewerPage() {
 
       const controlChannel = pc.createDataChannel('laptopscreenmirror-control-v1', { ordered: true })
       controlChannelRef.current = controlChannel
+      const requestControlState = () => {
+        if (controlChannel.readyState === 'open') controlChannel.send('control-state-request')
+      }
+      controlChannel.onopen = requestControlState
       controlChannel.onmessage = (messageEvent) => {
         const state = parseHostControlState(messageEvent.data)
         if (!state) return
@@ -889,6 +893,7 @@ function ViewerPage() {
         if (state.enabled && state.textFieldFocused) mobileKeyboardRef.current?.focus({ preventScroll: true })
         if (!state.enabled) releasePointerButtons()
       }
+      if (controlChannel.readyState === 'open') requestControlState()
       controlChannel.onclose = () => {
         remoteControlEnabledRef.current = false
         setRemoteControlEnabled(false)

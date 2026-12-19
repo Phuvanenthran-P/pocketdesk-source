@@ -475,10 +475,13 @@ function HomePage() {
       }
       controlChannelRef.current?.close()
       controlChannelRef.current = channel
-      channel.onopen = () => {
-        setControlChannelReady(true)
+      const sendControlState = () => {
         const state = createHostControlState(remoteControlEnabledRef.current)
         if (state && channel.readyState === 'open') channel.send(state)
+      }
+      channel.onopen = () => {
+        setControlChannelReady(true)
+        sendControlState()
       }
       channel.onclose = () => {
         if (controlChannelRef.current !== channel) return
@@ -488,6 +491,10 @@ function HomePage() {
       }
       channel.onerror = () => disableRemoteControl()
       channel.onmessage = (messageEvent) => {
+        if (messageEvent.data === 'control-state-request') {
+          sendControlState()
+          return
+        }
         if (!remoteControlEnabledRef.current || !viewerAuthorizedRef.current || !viewerConnectedRef.current) return
         const input = parseViewerInputMessage(messageEvent.data)
         if (input) {
@@ -507,7 +514,10 @@ function HomePage() {
           })
         }
       }
-      if (channel.readyState === 'open') setControlChannelReady(true)
+      if (channel.readyState === 'open') {
+        setControlChannelReady(true)
+        sendControlState()
+      }
     }
 
     pc.oniceconnectionstatechange = () => {
