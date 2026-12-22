@@ -2,7 +2,7 @@ export const REMOTE_INPUT_PROTOCOL_VERSION = 1
 export const REMOTE_INPUT_MAX_MESSAGE_LENGTH = 4096
 export const REMOTE_TEXT_MAX_LENGTH = 1000
 
-const VIEWER_KEYS = new Set(['version', 'type', 'x', 'y', 'button', 'pressed', 'key', 'text'])
+const VIEWER_KEYS = new Set(['version', 'type', 'x', 'y', 'button', 'pressed', 'key', 'text', 'delta'])
 const HOST_KEYS = new Set(['version', 'type', 'enabled', 'textFieldFocused'])
 
 function hasOnlyKeys(value, allowedKeys) {

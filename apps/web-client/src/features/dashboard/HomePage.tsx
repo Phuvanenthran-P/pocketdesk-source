@@ -226,7 +226,6 @@ function HomePage() {
   }, [disableRemoteControl])
 
   const enableRemoteControl = async () => {
-    const channel = controlChannelRef.current
     const session = remoteInputSessionRef.current
     if (!nativeHostAvailable) {
       setPairingMessage('Remote control is available only in the installed PocketDesk Windows app.')
@@ -263,6 +262,7 @@ function HomePage() {
 
       remoteControlEnabledRef.current = true
       setRemoteControlEnabledState(true)
+      const channel = controlChannelRef.current
       if (channel?.readyState === 'open') channel.send(createHostControlState(true)!)
       setPairingMessage(channel?.readyState === 'open'
         ? probe.elevated
