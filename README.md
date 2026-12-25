@@ -1,48 +1,66 @@
 # PocketDesk
 
-Installable Windows desktop host with a hosted mobile viewer and signaling service.
+PocketDesk is an open-source Windows desktop host with a browser-based mobile viewer. Pair a phone with a one-time QR code or credential, approve the phone on Windows, share the display, and optionally enable touch and keyboard control.
 
-## Current implementation
+## Features
 
-- Electron desktop shell with ADB device detection and scrcpy lifecycle management.
-- Bundled loopback Node service for local Windows network and device information.
-- Hosted HTTPS download landing page and mobile viewer with WebSocket signaling, expiring pairing credentials, origin checks, and session routing.
-- React/Vite desktop and mobile entry points with input-coordinate and WebRTC helpers.
-- C# Windows `SendInput` bridge with a narrow JSON command boundary and input cleanup.
+- Windows desktop host built with Electron.
+- Mobile viewer that runs in a phone browser; no mobile install is required.
+- One-time pairing credentials, host approval, and separate remote-control permission.
+- WebRTC screen media and WebSocket signaling.
+- Windows input bridge for touch, pointer, scroll, and keyboard events.
+- Optional Android USB device support through ADB and scrcpy.
 
-## Run
+## Security and privacy
 
-### Build a Windows installer
+Only pair devices you recognize. Pairing credentials are temporary. Screen sharing and remote control require separate host actions. WebRTC carries screen media between peers; the signaling service coordinates pairing and connection negotiation and does not save screen recordings or user files. TURN infrastructure, when configured, may relay media traffic.
 
-Set the public HTTPS endpoints and build the NSIS installer from Windows PowerShell:
+Keep deployment credentials in provider-managed secrets. Never commit .env files, TURN passwords, GitHub tokens, signing certificates, or private keys. See SECURITY.md to report a vulnerability privately.
 
-```powershell
-$env:SIGNALING_URL = 'https://pocketdesk.onrender.com'
-$env:VIEWER_URL = 'https://pocketdesk.onrender.com'
-npm ci --prefix apps/web-client
-npm ci --prefix apps/desktop
-npm --prefix apps/desktop run build:installer
-```
+## Requirements
 
-The installer is written to `release/PocketDesk-Setup.exe`. It includes the Electron app, desktop UI, local backend, and self-contained Windows input bridge. Android USB control through ADB/scrcpy still requires those utilities on the Windows computer.
+- Windows 10 or 11 x64 to build or run the desktop host.
+- Node.js 22 LTS recommended, with npm.
+- .NET SDK 8 for building the Windows input bridge and installer.
+- A hosted HTTPS service for phone pairing and signaling. See the deployment guide.
+- A current mobile browser. A camera is needed to scan the QR code; the complete credential can also be entered manually.
+- ADB and scrcpy are optional and only needed for the USB Android features.
 
-### Deploy the free hosted service
+## Build the Windows installer
 
-1. Push this source to a **private** GitHub repository and connect that repository to Render.
-2. Create the Render Blueprint from `render.yaml` and set `DOWNLOADS_REPOSITORY` to a separate public repository containing installer releases only.
-3. In the private source repository's Actions Variables, set `SIGNALING_URL`, `VIEWER_URL`, and `DOWNLOADS_REPOSITORY`.
-4. Add the `DOWNLOADS_TOKEN` Actions secret with write access to the public downloads-only repository.
-5. Push a version tag such as `v1.0.0`. The Windows workflow builds the installer in the private source repository and publishes only the EXE to the public downloads repository.
-6. The hosted root page is the Windows download page. After installing and opening the app, generate its QR code; the QR opens the hosted `/react-viewer` page.
+Open PowerShell at the repository root. Set the public service URL for your deployment, then install and build:
 
-Render's free web service may sleep when idle and can restart. The first connection after sleep can take time, and in-memory pairing sessions are lost when the signaling process restarts; generate a fresh QR code if that happens. For always-on access or session continuity across restarts, use an always-on host and persistent session storage.
+    $env:SIGNALING_URL = 'https://your-service.onrender.com'
+    $env:VIEWER_URL = 'https://your-service.onrender.com'
+    npm ci
+    npm ci --prefix apps/web-client
+    npm ci --prefix apps/desktop
+    npm --prefix apps/desktop run build:installer
 
-Enable Android Developer Options and USB debugging for ADB/scrcpy, connect the phone, and approve the RSA prompt. Remote desktop viewing uses the hosted signaling service; WebRTC media attempts a direct peer connection and needs TURN configuration on restrictive networks.
+The installer is written to release/PocketDesk-Setup.exe. The build creates local generated files under apps/desktop/packaged-resources/, apps/web-client/dist/, and native/windows-input/bin/; these are ignored by Git.
 
-## Maintenance
+## Checks
 
-- Deployment and hosting configuration: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
-- Signaling and input protocol: [docs/PROTOCOL.md](docs/PROTOCOL.md)
-- Android USB setup for optional ADB/scrcpy control: [tools/android/README.md](tools/android/README.md)
-- Run the release verification script from Windows PowerShell: `powershell -ExecutionPolicy Bypass -File scripts/verify-release.ps1`
-- Manual hardware acceptance steps: [tests/acceptance/MANUAL_TEST_PLAN.md](tests/acceptance/MANUAL_TEST_PLAN.md)
+    npm test
+    npm --prefix apps/web-client run lint
+    npm run build:web
+
+The browser E2E suite uses emulated devices, generated screen media, and a stubbed native input bridge. It does not replace physical Windows and Android acceptance testing. Read tests/README.md and tests/acceptance/MANUAL_TEST_PLAN.md before claiming hardware support.
+
+## Deploy the hosted viewer and signaling service
+
+The render.yaml Blueprint deploys the web service, mobile viewer, and download page. It reads the service's own Render URL for same-origin configuration. The download route needs a separate public repository for installer releases. See docs/DEPLOYMENT.md for Render and GitHub Actions setup.
+
+Render's free service can sleep and restart. In-memory pairing state is lost on restart, so the host may need to generate a fresh pairing code. Restrictive networks may require a TURN server. The Windows NSIS installer is unsigned by default and may trigger a SmartScreen warning.
+
+## Project documents
+
+- Deployment guide: docs/DEPLOYMENT.md
+- Signaling and input protocol: docs/PROTOCOL.md
+- Optional Android USB setup: tools/android/README.md
+- Contributing: CONTRIBUTING.md
+- Security reporting: SECURITY.md
+
+## License
+
+PocketDesk source code is licensed under the MIT License. Third-party packages and assets remain under their own licenses; see their package metadata and notices.

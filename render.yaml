@@ -14,8 +14,22 @@ services:
       - key: DOWNLOADS_REPOSITORY
         sync: false
       - key: VITE_SIGNALING_URL
-        value: https://pocketdesk-3azc.onrender.com
+        fromService:
+          name: pocketdesk
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: VITE_VIEWER_URL
+        fromService:
+          name: pocketdesk
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
       - key: ALLOWED_ORIGINS
-        value: https://pocketdesk-3azc.onrender.com
+        fromService:
+          name: pocketdesk
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
       - key: CSP_CONNECT_ORIGINS
-        value: https://pocketdesk-3azc.onrender.com,wss://pocketdesk-3azc.onrender.com
+        fromService:
+          name: pocketdesk
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL

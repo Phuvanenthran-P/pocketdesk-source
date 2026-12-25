@@ -1,46 +1,54 @@
-# Hosted site and Windows installer
+# Deploy PocketDesk
 
-## Product flow
+PocketDesk uses a hosted HTTPS service for the installer page, mobile viewer, and WebSocket signaling. The Windows app connects to the public service; phone pairing does not depend on the laptop's changing IP address.
 
-1. The free hosted service serves the public Windows installer page at `/` and mobile viewer at `/react-viewer`.
-2. A tagged GitHub Actions workflow builds `PocketDesk-Setup.exe` in the private source repository and publishes only the installer to a separate public downloads-only GitHub repository.
-3. `/download` redirects to the latest release artifact.
-4. The installed Windows app serves its local network and capture APIs on loopback, while its pairing WebSocket connects to the public HTTPS/WSS signaling service.
-5. Pairing QR codes always use the configured public viewer URL, so they do not depend on the laptop's changing IP address.
-6. Screen media uses WebRTC between the laptop and phone. STUN is configured by default; TURN may be required for restrictive networks.
+## 1. Prepare the public source repository
 
-## Render free deployment
+Create a public GitHub repository for this source tree and push the project. Keep the repository's GitHub Actions secrets and Render environment credentials in their provider settings. Do not add tokens, signing keys, TURN credentials, or .env files to the repository.
 
-The repository includes a `render.yaml` Blueprint and a Dockerfile that builds the mobile web client and runs the signaling service, viewer route, and download page together.
+The Windows release workflow publishes the installer to a separate public downloads repository. This keeps the source and installer release histories separate while allowing anonymous downloads.
 
-The handoff artifact `release/PocketDesk-Deploy.zip` contains the source tree plus the current Windows installer, without local dependency caches or intermediate build output. Extract it and push the contents to a **private** GitHub repository. The installer is also included at `release/PocketDesk-Setup.exe`; the root `.gitignore` keeps it out of the source repository.
+## 2. Create the Render service
 
-1. Create a private GitHub repository for the source and a separate **public, binary-only** repository such as `pocketdesk-downloads`. Give the public repository a README/initial commit so GitHub Releases can be created there.
-2. Connect your GitHub account to Render, create a new Blueprint from the private source repository, and review the `pocketdesk` web service.
-3. When prompted for `DOWNLOADS_REPOSITORY`, enter the public repository as `owner/pocketdesk-downloads`.
-4. Deploy and verify `/`, `/react-viewer`, `/api/health`, and `/download`.
-5. In the private source repository Settings → Secrets and variables → Actions → Variables, add:
-   - `SIGNALING_URL=https://pocketdesk.onrender.com`
-   - `VIEWER_URL=https://pocketdesk.onrender.com`
-   - `DOWNLOADS_REPOSITORY=owner/pocketdesk-downloads`
-6. Add the `DOWNLOADS_TOKEN` Actions secret. It must be a GitHub token limited to the public downloads repository with Contents write access.
-7. Push a tag such as `v1.0.0`. The workflow runs tests and lint, builds the installer, and publishes only the EXE to the public downloads repository.
+1. Connect GitHub to Render and create a Blueprint from the public source repository.
+2. Review the pocketdesk web service from render.yaml and deploy it.
+3. Set DOWNLOADS_REPOSITORY to owner/repository for the public installer-download repository. The download route returns a not-ready response until that repository has a release containing PocketDesk-Setup.exe.
+4. Check the service root, /react-viewer/, and /api/health after deployment.
 
-If a custom domain is used, update `ALLOWED_ORIGINS`, `CSP_CONNECT_ORIGINS`, `VITE_SIGNALING_URL`, `SIGNALING_URL`, and `VIEWER_URL` to that HTTPS origin, then redeploy and rebuild the installer.
+The Blueprint references the Render service's own external URL for its same-origin settings. If you change the service name or add a custom domain, sync the Blueprint and verify the domain and viewer route again.
 
-## Free-tier behavior and state
+## 3. Configure Windows releases
 
-The free service can sleep while idle and may restart. A cold start delays the first viewer connection. Pairing and approved-session maps currently live in process memory; a server restart loses active pairings, so the desktop owner must generate a new QR code. No user files or screen recordings are stored by the signaling service. For uninterrupted availability or reconnects across server restarts, move to an always-on service and persistent session storage.
+In the source repository, open Settings → Secrets and variables → Actions → Variables and add:
 
-## Security and release notes
+- SIGNALING_URL: the service root, for example https://your-service.onrender.com.
+- VIEWER_URL: the same service root. The app adds /react-viewer/ when it creates the QR code.
+- DOWNLOADS_REPOSITORY: owner/repository for the public downloads repository.
 
-- Keep the signaling service on HTTPS/WSS and set `ALLOWED_ORIGINS` to the exact public viewer origin.
-- The desktop host token is stored in the desktop browser session storage; the server retains only its digest for host recovery.
-- Keep the source repository private. The separate downloads repository and its installer releases must be public for anonymous installer downloads; do not commit source code there.
-- Configure short-lived TURN credentials in `ICE_SERVERS_JSON` where direct WebRTC connectivity fails. Keep TURN secrets out of source and image build arguments.
-- The generated NSIS installer is unsigned unless code-signing credentials and signing configuration are added. Windows SmartScreen may warn users about an unsigned installer.
-- ADB and scrcpy remain system dependencies for USB-based Android mirroring. The primary mobile-to-Windows remote desktop flow is included in the installer.
+Add DOWNLOADS_TOKEN under Actions → Secrets. Use a fine-grained token restricted to the downloads repository with Contents: Read and write. Never put the token in source files or send it in an issue.
 
-## Verification
+Push a version tag such as v1.0.0 to run the Windows release workflow. It runs the configured checks, builds the installer, and uploads PocketDesk-Setup.exe to a GitHub Release in the downloads repository. Then verify /download on the hosted service.
 
-Run `npm test`, `npm --prefix apps/web-client run lint`, and `npm run build:web`. On Windows, set `SIGNALING_URL` and `VIEWER_URL`, then run `npm ci --prefix apps/desktop` and `npm --prefix apps/desktop run build:installer`. Test the deployed URL and the installer on a clean Windows machine before release.
+## 4. Build locally
+
+From Windows PowerShell at the repository root:
+
+    $env:SIGNALING_URL = 'https://your-service.onrender.com'
+    $env:VIEWER_URL = 'https://your-service.onrender.com'
+    npm ci
+    npm ci --prefix apps/web-client
+    npm ci --prefix apps/desktop
+    npm --prefix apps/desktop run build:installer
+
+The output is release/PocketDesk-Setup.exe. The NSIS installer is unsigned by default. Windows may show a SmartScreen warning until a trusted signing certificate is configured.
+
+For a Microsoft Store MSIX build, replace the package identity and publisher settings with values registered to your own Partner Center account.
+
+## Network behavior and limits
+
+- The viewer and signaling service use HTTPS and WSS.
+- WebRTC attempts a direct peer connection using the default STUN configuration. Some networks require a TURN service. Inject short-lived TURN credentials through environment configuration; do not store credentials in this repository.
+- Pairing and approved-session state is held in process memory. A server restart ends active sessions; generate a fresh code.
+- Render free services can sleep while idle, which delays the next request.
+- No screen recordings or user files are stored by the signaling service. If TURN is configured, media may pass through that relay provider.
+- Optional Android USB features require ADB/scrcpy, Android USB debugging, a cable, and approval of the Android RSA prompt.
